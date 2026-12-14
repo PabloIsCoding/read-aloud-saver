@@ -322,3 +322,31 @@ test('timeout stops only the capture branch and frees its slot', async () => {
   page.request(endpoint, page.resolve(webm()));
   await until(() => page.clicks.length === 1);
 });
+
+if (process.env.STRESS_CAPTURE === '1') {
+  for (const extra of [0, 1]) {
+    test('128 MiB plus ' + extra + ' bytes preserves playback and enforces the limit', async () => {
+      const page = harness();
+      const chunk = fixture(1024 * 1024);
+      let sent = 0;
+      const body = new ReadableStream({
+        pull(controller) {
+          if (sent++ < 128) return controller.enqueue(chunk);
+          if (extra) controller.enqueue(chunk.subarray(0, extra));
+          controller.close();
+        },
+      });
+      const response = await page.request(endpoint, page.resolve(webm(body)));
+      let played = 0;
+      for await (const part of response.body) played += part.byteLength;
+      assert.equal(played, 128 * chunk.length + extra);
+      if (extra) {
+        await until(() => page.elements('div').some(el => /128 MiB/.test(el.textContent)));
+        assert.equal(page.created.size, 0);
+      } else {
+        await until(() => page.clicks.length === 1);
+        assert.equal(page.created.get(page.clicks[0].href).size, played);
+      }
+    });
+  }
+}

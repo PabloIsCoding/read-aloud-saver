@@ -7,6 +7,9 @@ node --test tests/*.cjs
 python3 tools/package.py
 ```
 
+For the two memory-intensive boundary tests, run `STRESS_CAPTURE=1 node --test tests/*.cjs`.
+They exercise 128 MiB and one byte over with a mocked page.
+
 The Python script writes a fixed-order, fixed-timestamp, uncompressed ZIP in
 dist and prints its SHA-256. Run twice and compare. Only the three files in
 extension ship. The Node tests mock the page, timer and download behavior,
