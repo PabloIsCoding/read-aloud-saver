@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Read Aloud Saver for ChatGPT",
+  "description": "Automatically save completed Read Aloud WebM audio on chatgpt.com. Local only. Unofficial.",
+  "version": "1.0.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "readaloud-70f42d26-664e-44be-9927-cd482aa8e86c@local.invalid",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://chatgpt.com/*"],
+      "js": ["capture.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    }
+  ]
+}
