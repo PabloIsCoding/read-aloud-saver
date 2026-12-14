@@ -10,7 +10,8 @@ version = json.loads((src / 'manifest.json').read_bytes())['version']
 out = root / 'dist' / f'read-aloud-saver-{version}.zip'
 out.parent.mkdir(exist_ok=True)
 with ZipFile(out, 'w') as archive:
-    for name in ('manifest.json', 'capture.js', 'icon.svg'):
+    for name in ('manifest.json', 'capture.js', 'icon.svg', 'preferences.js',
+                 'popup.html', 'popup.js', 'popup.css'):
         entry = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
         entry.create_system = 3
         entry.external_attr = 0o100644 << 16

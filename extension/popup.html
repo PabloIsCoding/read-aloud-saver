@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Read Aloud Saver</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="icon.svg" width="32" height="32" alt="">
+    <h1>Read Aloud Saver</h1>
+  </header>
+  <main>
+    <label for="automatic">
+      <input id="automatic" type="checkbox" checked disabled aria-describedby="description">
+      Automatic downloads
+    </label>
+    <p id="description">
+      <span class="auto">When Read Aloud finishes loading, check Firefox downloads for your WebM file.</span>
+      <span class="manual">After Read Aloud finishes loading, click <strong>Save audio</strong> in the ChatGPT tab. The last four links stay available for up to 2 minutes.</span>
+    </p>
+    <p id="error" role="alert"></p>
+  </main>
+  <footer>Applies across tabs and reloads <span id="version"></span></footer>
+</body>
+</html>

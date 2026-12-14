@@ -1,6 +1,15 @@
 # Changes
 
-## 1.1.0 · Unreleased
+## 1.2.0 · Unreleased
+
+- Select manual mode in the Firefox toolbar before playback. The storage
+  permission keeps this single choice across tabs and reloads.
+- Use local time with a UTC offset in filenames. Isolate the save links
+  from page styles and distinguish cancellation from other interruptions.
+- Reject unencoded responses with an inconsistent length. Test playback
+  reader cancellation separately from aborting a source transfer.
+
+## 1.1.0 · Private build
 
 - Added manual saving for the current page and a grouped list of recent audio links.
 - Check final URL and WebM media type, bound stream reads, expire links and

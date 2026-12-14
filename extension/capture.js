@@ -16,7 +16,12 @@
   const ready = new Set();
   let active = 0;
   let captureNumber = 0;
-  let automatic = true;
+  // Use manual saving until Firefox supplies the preference. The page can
+  // influence its own UI, but cannot write extension storage via this event.
+  let automatic = false;
+  window.addEventListener('read-aloud-saver:automatic', event => {
+    if (typeof event.detail === 'boolean') automatic = event.detail;
+  });
   let panel;
   let status;
   let links;
@@ -40,17 +45,12 @@
         'color-scheme:light dark;background:Canvas;color:CanvasText',
         'font:14px/1.5 system-ui;box-shadow:0 4px 16px #0003',
       ].join(';');
-      const label = document.createElement('label');
-      const toggle = document.createElement('input');
-      toggle.type = 'checkbox';
-      toggle.checked = automatic;
-      toggle.addEventListener('change', () => { automatic = toggle.checked; });
-      label.style.cssText = 'display:flex;align-items:center;gap:6px;margin-bottom:4px';
-      label.append(toggle, 'Auto-save on this page');
+      const heading = document.createElement('strong');
+      heading.textContent = 'Read Aloud Saver';
       status = document.createElement('div');
       status.setAttribute('role', 'status');
       links = document.createElement('div');
-      panel.append(label, status, links);
+      panel.attachShadow({ mode: 'open' }).append(heading, status, links);
     }
     if (!panel.isConnected) document.documentElement.append(panel);
     const progress = active === 1 ? 'Capturing 1 narration. Keep this tab open.'
@@ -133,7 +133,13 @@
       .replace(/\s+/g, ' ').trim().replace(/^[. ]+/, '');
     const base = Array.from(clean).slice(0, 48).join('').replace(/[. ]+$/, '') || 'Read Aloud';
     const safeBase = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(base) ? '_' + base : base;
-    const stamp = new Date().toISOString().replace(/:/g, '-');
+    const date = new Date();
+    const offset = -date.getTimezoneOffset();
+    const pad = n => String(n).padStart(2, '0');
+    const zone = (offset < 0 ? '-' : '+') + pad(Math.floor(Math.abs(offset) / 60)) + pad(Math.abs(offset) % 60);
+    const day = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-');
+    const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join('-');
+    const stamp = day + ' ' + time + '.' + String(date.getMilliseconds()).padStart(3, '0') + ' ' + zone;
     return safeBase + ' - ' + stamp + '.webm';
   }
 
@@ -145,8 +151,7 @@
     updatePanel();
   }
 
-  async function save(copy, title, mime, number) {
-    const audio = await readAudio(copy, mime);
+  async function save(audio, title, number) {
     const header = new Uint8Array(await audio.slice(0, 4).arrayBuffer());
     if (audio.size <= 4 || header.join(',') !== '26,69,223,163') {
       report('Audio capture failed validation.');
@@ -171,15 +176,24 @@
     const item = { row, url, timer: setTimeout(() => release(item), 120000) };
     ready.add(item);
     link.href = url;
-    report('Audio ready.');
     links.append(row);
+    report(automatic ? 'Audio ready. Check Firefox downloads.' : 'Audio ready. Choose a link to save it.');
     if (automatic) {
       try { link.click(); } catch { report('Audio ready. Use the save link.'); }
     }
   }
 
+  function reportFailure(error, fallback) {
+    if (error?.name === 'AbortError') {
+      report('Read Aloud was cancelled. No file saved.');
+    } else {
+      report(error instanceof CaptureLimit ? error.message : fallback);
+    }
+  }
+
   async function observe(response, title) {
     let capturing = false;
+    let failure = 'Could not copy the audio response.';
     try {
       const mime = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
       if (!matches(response.url) || response.status !== 200 || !/^(audio|video)\/webm$/.test(mime)) {
@@ -192,10 +206,21 @@
       }
       active++;
       capturing = true;
+      const number = ++captureNumber;
       updatePanel();
-      await save(response.clone(), title, mime, ++captureNumber);
+      const copy = response.clone();
+      failure = 'Audio stream interrupted. No file saved.';
+      const audio = await readAudio(copy, mime);
+      // Fetch may decompress the body, while Content-Length counts wire bytes.
+      const length = response.headers.get('content-length');
+      if (!response.headers.get('content-encoding') && /^\d+$/.test(length) && Number(length) !== audio.size) {
+        report('Incomplete audio. No file saved.');
+        return;
+      }
+      failure = 'Could not prepare the audio file.';
+      await save(audio, title, number);
     } catch (error) {
-      report(error instanceof CaptureLimit ? error.message : 'Audio capture interrupted. Try Read Aloud again.');
+      reportFailure(error, failure);
     } finally {
       if (capturing) {
         active--;
@@ -212,7 +237,7 @@
         const title = document.title;
         void result.then(
           response => observe(response, title),
-          () => report('Audio capture interrupted. Try Read Aloud again.'),
+          error => reportFailure(error, 'Read Aloud request failed. No file saved.'),
         ).catch(() => {});
       }
     } catch {

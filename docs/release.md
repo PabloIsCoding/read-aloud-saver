@@ -45,10 +45,11 @@ clearance remain open.
 Automatically save completed Read Aloud narrations from chatgpt.com as
 original WebM files on your device.
 
-Start Read Aloud and keep the tab open. Auto-save starts enabled on every
-page load. Switch it off in the capture panel to save manually. Recent links
-remain available for up to two minutes. Filenames include the conversation
-title. Firefox may ask where to save. Some players may have limited seeking.
+Start Read Aloud and keep the tab open. Automatic downloads start enabled.
+Switch them off in the Firefox extension popup to save manually. Firefox
+remembers this preference locally. The four most recent links stay available
+for up to two minutes. Filenames include the conversation title and local
+time. Firefox may ask where to save. Some players may have limited seeking.
 No extra synthesis requests, external servers or telemetry. Independent and
 unofficial. No affiliation with OpenAI or Mozilla.
 
@@ -56,7 +57,9 @@ unofficial. No affiliation with OpenAI or Mozilla.
 
 The only site access is a static top-frame match. Inspect capture.js for the
 page-world wrapper, cloned response, local blob URL and download anchor.
-The extension has no elevated API bridge. The site can influence this UI.
+The storage permission is for the automatic download setting alone. The
+isolated preferences.js script sends one boolean to the page. The site can
+influence the in-page UI but has no message channel for storage writes.
 Use CONTRIBUTING.md to reproduce with synthetic responses and no account.
 See PRIVACY.md for history, filenames and retention.
 
@@ -65,12 +68,14 @@ See PRIVACY.md for history, filenames and retention.
 - [x] Preserve prototype and build a reproducible unsigned ZIP.
 - [x] Pass mocked tests, Mozilla lint and installed synthetic Linux tests on
   Playwright Firefox 162. Short playback passed. The long fixture contained
-  18,685,496 bytes. The owner previously tested only the prototype live.
+  18,685,496 bytes. A separate Firefox check exercised the installed popup
+  document and manual downloads in an open tab and a reloaded tab. No live
+  ChatGPT results for version 1.2.0 yet.
 - [ ] Resolve terms, naming and permission for live testing.
 - [ ] Complete the manual matrix, including actual Android. Omit Android
   from distribution if unverified. Review aggregate memory before release.
-- [ ] Decide whether first-run manual mode warrants a persistent control.
-  Defer toolbar, filename templates, remuxing and CI until a need is demonstrated.
+- [x] Add a persistent toolbar control following feedback on manual mode.
+  Filename templates, remuxing and CI remain deferred.
 - [ ] Review final screenshots with synthetic data, listing, license holder,
   privacy statement, version and ZIP hash. Recheck current policies.
 - [ ] Obtain explicit owner approval for each external publication, developer

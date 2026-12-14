@@ -25,7 +25,11 @@ function webm(body = fixture(), options = {}) {
   return response;
 }
 
-function harness({ href = origin + '/c/test', top = true } = {}) {
+function harness({ href = origin + '/c/test', top = true, mode = true } = {}) {
+  const events = new EventTarget();
+  const setMode = value => events.dispatchEvent(
+    new CustomEvent('read-aloud-saver:automatic', { detail: value }),
+  );
   const calls = [];
   const created = new Map();
   const revoked = [];
@@ -40,9 +44,10 @@ function harness({ href = origin + '/c/test', top = true } = {}) {
       this.tag = tag;
       this.children = [];
       this.attributes = new Map();
-      this.listeners = new Map();
       this.style = {};
     }
+
+    attachShadow() { return this; }
 
     get isConnected() {
       return this === root || Boolean(this.parentNode?.isConnected);
@@ -69,10 +74,6 @@ function harness({ href = origin + '/c/test', top = true } = {}) {
     }
 
     setAttribute(name, value) { this.attributes.set(name, value); }
-
-    addEventListener(event, callback) { this.listeners.set(event, callback); }
-
-    dispatch(event) { this.listeners.get(event)?.({ target: this }); }
 
     click() {
       if (downloadBlocked) throw Error('simulated download restriction');
@@ -102,6 +103,7 @@ function harness({ href = origin + '/c/test', top = true } = {}) {
     Blob, URL: TestURL, Request, document,
     location: new URL(href),
     fetch: original,
+    addEventListener: events.addEventListener.bind(events),
     setTimeout(callback, delay) {
       const id = ++timerId;
       timers.set(id, { callback, at: time + delay });
@@ -113,8 +115,10 @@ function harness({ href = origin + '/c/test', top = true } = {}) {
   context.top = top ? context : {};
   const install = () => vm.runInContext(source, context);
   install();
+  if (mode !== null) setMode(mode);
 
   return {
+    setMode,
     calls, clicks, created, revoked, document, original, install,
     resolve: value => vm.runInContext('Promise', context).resolve(value),
     get fetch() { return context.fetch; },
@@ -261,7 +265,7 @@ test('rejects unusable results and retains the original response for playback', 
   aborted.controller.enqueue(fixture());
   aborted.controller.error(new DOMException('cancelled', 'AbortError'));
   await assert.rejects(playback, { name: 'AbortError' });
-  await until(() => page.elements('div').some(el => el.textContent?.includes('interrupted')));
+  await until(() => page.elements('div').some(el => el.textContent?.includes('cancelled')));
   assert.equal(page.created.size, 0);
   assert.equal(page.clicks.length, 0);
 });
@@ -275,9 +279,7 @@ test('offers a manual link after a blocked automatic click and with automatic mo
   page.blockDownloads(false);
   page.elements('a')[0].click();
   assert.equal(page.clicks.length, 1);
-  const checkbox = page.elements('input')[0];
-  checkbox.checked = false;
-  checkbox.dispatch('change');
+  page.setMode(false);
   page.request(endpoint, page.resolve(webm()));
   await until(() => page.elements('a').length === 2);
   assert.equal(page.clicks.length, 1);
@@ -350,3 +352,70 @@ if (process.env.STRESS_CAPTURE === '1') {
     });
   }
 }
+
+test('missing or malformed preference defaults to manual, switching affects only new completions', async () => {
+  const page = harness({ mode: null });
+  page.setMode('true');
+  await page.request(endpoint, page.resolve(webm()));
+  await until(() => page.elements('a').length === 1);
+  assert.equal(page.clicks.length, 0);
+  page.setMode(true);
+  assert.equal(page.clicks.length, 0);
+  const slow = pendingStream();
+  await page.request(endpoint, page.resolve(webm(slow.stream)));
+  page.setMode(false);
+  slow.controller.enqueue(fixture());
+  slow.controller.close();
+  await until(() => page.created.size === 2);
+  assert.equal(page.clicks.length, 0);
+});
+
+test('cancelling only the playback reader allows the independent copy to finish', async () => {
+  const page = harness();
+  const { stream, controller } = pendingStream();
+  const response = await page.request(endpoint, page.resolve(webm(stream)));
+  const reader = response.body.getReader();
+  const bytes = fixture();
+  controller.enqueue(bytes.subarray(0, 4096));
+  await reader.read();
+  const cancel = reader.cancel();
+  await nextTurn();
+  assert.equal(page.clicks.length, 0);
+  controller.enqueue(bytes.subarray(4096));
+  controller.close();
+  await cancel;
+  await until(() => page.clicks.length === 1);
+  assert.deepEqual(Buffer.from(await page.created.get(page.clicks[0].href).arrayBuffer()), bytes);
+});
+
+test('aborting the source midway discards partial bytes and allows a new capture', async () => {
+  const page = harness();
+  const { stream, controller } = pendingStream();
+  const response = await page.request(endpoint, page.resolve(webm(stream)));
+  const original = response.arrayBuffer();
+  controller.enqueue(fixture());
+  await nextTurn();
+  controller.error(new DOMException('private reason', 'AbortError'));
+  await assert.rejects(original, { name: 'AbortError' });
+  await until(() => page.elements('div').some(el => /cancelled/.test(el.textContent)));
+  assert.equal(page.created.size, 0);
+  assert.equal(page.clicks.length, 0);
+  page.request(endpoint, page.resolve(webm()));
+  await until(() => page.clicks.length === 1);
+});
+
+test('rejects short identity responses, ignores encoded transfer length', async () => {
+  const page = harness();
+  for (const encoded of [false, true]) {
+    const response = webm();
+    response.headers.set('content-length', '10000');
+    if (encoded) response.headers.set('content-encoding', 'gzip');
+    await page.request(endpoint, page.resolve(response));
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), fixture());
+    if (!encoded) {
+      await until(() => page.elements('div').some(el => /Incomplete/.test(el.textContent)));
+      assert.equal(page.created.size, 0);
+    }
+  }
+  await until(() => page.clicks.length === 1);
+});
